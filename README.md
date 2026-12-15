@@ -4,92 +4,118 @@
 [![Last Commit](https://img.shields.io/github/last-commit/modem7/udmp-monitor)](https://github.com/modem7/udmp-monitor/commits/master)
 [![Built with Claude](https://img.shields.io/badge/Built%20with-Claude-D97757?logo=claude&logoColor=fff)](https://claude.com/claude-code)
 
-> **Vibe-coded.** This was built almost entirely by prompting Claude —
-> it hasn't been carefully hand-reviewed line by line. It works for my
-> setup; read the code before trusting it with yours.
+Read-only monitoring for a UniFi Dream Machine Pro (and an optional UniFi
+Protect NVR). It has two parts:
 
-Read-only tooling for a UniFi Dream Machine Pro (and optional Protect
-NVR) network — sites, devices, clients, radios, WLANs, firewall policies,
-networks/VLANs, switch ports, and camera/NVR status, across the official
-Network Integration API, the legacy session API (for config the
-Integration API doesn't expose), and the official Protect Integration
-API. Also includes a local live dashboard (`docs/`) and a Docker image to
-run it as a container.
+- **`udmp.py`**, a JSON-only CLI that Claude runs to answer questions about
+  your network: sites, devices, clients, radios, WLANs, firewall policies,
+  VLANs, switch ports and camera/NVR status.
+- **A live dashboard** (`docs/`) that a human opens in a browser, also
+  available as a Docker image.
 
-The CLI itself is not a general-purpose tool for humans to run
-interactively — it's built for Claude to invoke directly (via
-`python3 udmp.py <command>`) to answer diagnostic questions about the
-network on request. Output is JSON on stdout for reliable machine parsing
-rather than human-formatted tables. See `CLAUDE.md` for the operating
-rules. The live dashboard, by contrast, *is* meant for a human to open in
-a browser — see below.
+> **Vibe-coded.** This was built almost entirely by prompting Claude. It
+> hasn't been hand-reviewed line by line. It works for my setup; read the
+> code before trusting it with yours.
 
 ![Dashboard screenshot](docs/images/dashboard-screenshot.png)
 
-*Screenshot of the live dashboard (see below) with entirely made-up
-sample data — no real network details.*
+*The live dashboard with entirely made-up sample data. No real network
+details.*
+
+## Contents
+
+- [How it works](#how-it-works)
+- [Quick start](#quick-start)
+- [Setup](#setup)
+- [Configuration](#configuration)
+- [Commands](#commands)
+- [Live dashboard](#live-dashboard)
+- [Docker](#docker)
+- [Development](#development)
+
+## How it works
+
+![Architecture: Claude or a browser calls udmp.py and the dashboard server, which query three UniFi APIs on the console](docs/images/architecture.svg)
+
+The CLI is not meant for humans to run interactively. Claude invokes
+`python3 udmp.py <command>` and parses the JSON on stdout, so output is
+machine-readable rather than formatted tables. See [`CLAUDE.md`](CLAUDE.md)
+for the operating rules. The dashboard imports `udmp.py` and calls the same
+functions, so both share one set of dependencies and credentials.
+
+Three separate APIs are used, each with its own credentials:
+
+| API | Used for | Credential | Stability |
+|---|---|---|---|
+| Network Integration API | `sites`, `devices`, `clients`, `radios` | `UDMP_API_KEY` | Official, versioned |
+| Legacy session API | `wlans`, `firewall`, `networks`, `ports`, `known-clients` | `UDMP_UI_USERNAME` / `UDMP_UI_PASSWORD` | Undocumented, can break on a firmware update |
+| Protect Integration API | `protect-status` (optional) | `UDMP_PROTECT_API_KEY` | Official, versioned |
+
+Everything is read-only. The legacy API is only used because the
+Integration API doesn't expose WLAN/SSID config or firewall policies (checked
+by probing the controller, not assumed).
+
+## Quick start
+
+```bash
+git clone https://github.com/modem7/udmp-monitor.git
+cd udmp-monitor
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env        # then fill in your host and keys
+.venv/bin/python3 udmp.py sites
+```
 
 ## Setup
 
-This uses two separate credentials against two separate APIs — set up
-whichever commands you need.
+Set up only the credentials for the commands you need.
 
-1. **Official Integration API** (`sites`/`devices`/`clients`/`radios`):
-   on the UDMP, **Settings > Control Plane > Integrations**, enable the
-   Network API, and generate an API key (`UDMP_API_KEY`).
+1. **Network Integration API** (`sites`, `devices`, `clients`, `radios`).
+   On the UDMP go to **Settings > Control Plane > Integrations**, enable the
+   Network API and generate an API key (`UDMP_API_KEY`).
 
-2. **Legacy session API** (`wlans`/`firewall`): the Integration API
-   doesn't expose WLAN/SSID config or firewall policies at all (confirmed
-   by probing the controller, not assumed). These commands fall back to
-   UniFi's older, undocumented session-cookie API instead, which needs a
-   **dedicated local admin account** — not your personal login. Create one
-   under **Settings > Admins** with the most restrictive role that still
-   has Network-app read access, and set `UDMP_UI_USERNAME`/
-   `UDMP_UI_PASSWORD` for it. This API can change or break without notice
-   on a firmware update, unlike the versioned Integration API.
+2. **Legacy session API** (`wlans`, `firewall`, `networks`, `ports`,
+   `known-clients`). Create a **dedicated local admin account**, not your
+   personal login, under **Settings > Admins**. Give it the most restrictive
+   role that still has Network-app read access, and set
+   `UDMP_UI_USERNAME` / `UDMP_UI_PASSWORD`.
 
-3. **UniFi Protect Integration API** (`protect-status`, optional): only
-   needed if you have a Protect NVR and want camera/chime/NVR status.
-   Separate host and API key from the Network side — the NVR is often a
-   standalone appliance, not the same console as the gateway. Generate a
-   key in the Protect app's own integrations settings and set
-   `UDMP_PROTECT_HOST`/`UDMP_PROTECT_API_KEY`. Official, versioned API
-   (confirmed via `/meta/info`), same trust level as the Integration API —
-   no undocumented-API caveat here.
+3. **Protect Integration API** (`protect-status`, optional). Needed only if
+   you have a Protect NVR. The NVR is often a standalone appliance, so it has
+   its own host and key: generate one in the Protect app's integrations
+   settings and set `UDMP_PROTECT_HOST` / `UDMP_PROTECT_API_KEY`.
 
-4. Install dependencies into a virtual environment (recommended):
-   ```bash
-   python3 -m venv .venv
-   .venv/bin/pip install -r requirements.txt
-   ```
-   Then run commands with `.venv/bin/python3` (e.g.
-   `.venv/bin/python3 udmp.py sites`), or `source .venv/bin/activate`
-   first to use plain `python3` for the rest of the session.
+4. **Install dependencies** in a virtual environment (see [Quick
+   start](#quick-start)). Run commands with `.venv/bin/python3`, or
+   `source .venv/bin/activate` first.
 
-   This sidesteps two dead ends people hit here in practice:
+   Two dead ends to avoid:
    - **PEP 668 "externally-managed-environment" errors** on Debian/Ubuntu,
      where a bare `pip install` is blocked by the system Python.
-   - **`pipx install requests python-dotenv`** — `pipx` installs each
-     package into its own *isolated* venv to expose standalone CLI apps;
-     it does not make the package importable by `python3
-     dashboard_server.py` or any other script. `pipx` itself will tell you
-     this ("If you are attempting to install a library, pipx should not
-     be used") but it's an easy thing to reach for anyway, especially
-     right after hitting the externally-managed-environment error above,
-     which suggests it as an alternative.
+   - **`pipx install requests python-dotenv`**. `pipx` gives each package its
+     own isolated venv for standalone CLI apps, so the packages aren't
+     importable by `udmp.py` or `dashboard_server.py`. It's tempting right
+     after the PEP 668 error, which suggests it.
 
-   If you'd rather not use a venv at all:
-   `pip install --break-system-packages -r requirements.txt` installs
-   straight into the system Python (the flag is only required on
-   externally-managed distros; harmless elsewhere).
+   Without a venv, `pip install --break-system-packages -r requirements.txt`
+   installs into the system Python. The flag is only required on
+   externally-managed distros and is harmless elsewhere.
 
-5. Credentials live in `.env` (gitignored) or shell env vars
-   (`UDMP_HOST`, `UDMP_API_KEY`, `UDMP_UI_USERNAME`, `UDMP_UI_PASSWORD`,
-   `UDMP_PROTECT_HOST`, `UDMP_PROTECT_API_KEY`) — never pasted into chat
-   or passed as a command-line argument.
+## Configuration
 
-   The controller's cert is self-signed by default, so TLS verification is
-   off unless `UDMP_VERIFY_SSL=true` is set.
+Set these in `.env` (gitignored; start from [`.env.example`](.env.example))
+or as shell environment variables. Never paste them into chat or pass them
+as command-line arguments.
+
+| Variable | Required for | Notes |
+|---|---|---|
+| `UDMP_HOST` | everything except `protect-status` | Console address, e.g. `192.168.1.1` |
+| `UDMP_API_KEY` | Integration API commands | |
+| `UDMP_UI_USERNAME`, `UDMP_UI_PASSWORD` | legacy API commands | Dedicated local admin |
+| `UDMP_PROTECT_HOST`, `UDMP_PROTECT_API_KEY` | `protect-status` | Separate from the gateway if the NVR is standalone |
+| `UDMP_VERIFY_SSL` | optional | The controller's cert is self-signed, so TLS verification is off unless this is `true` |
+| `UDMP_DASHBOARD_HOST` | optional | Default `127.0.0.1`; see [Live dashboard](#live-dashboard) |
+| `UDMP_DASHBOARD_PORT` | optional | Default `8765` |
 
 ## Commands
 
@@ -99,56 +125,51 @@ python3 udmp.py devices  [--site <id-or-name>]
 python3 udmp.py clients  [--site <id-or-name>]
 python3 udmp.py radios   [--site <id-or-name>]   # AP channel/width + overlap warnings
 
-# legacy API — needs UDMP_UI_USERNAME/UDMP_UI_PASSWORD
+# legacy API: needs UDMP_UI_USERNAME/UDMP_UI_PASSWORD
 python3 udmp.py wlans          [--site <name-or-desc>]  # SSID config: security, roaming, isolation, VLAN
 python3 udmp.py firewall       [--site <name-or-desc>]  # custom firewall policies, priority order
 python3 udmp.py networks       [--site <name-or-desc>]  # VLANs, subnets, DHCP, WAN config
 python3 udmp.py ports          [--site <name-or-desc>]  # per-switch port name/VLAN/PoE assignments
-python3 udmp.py known-clients  [--site <name-or-desc>] [--all]  # all clients ever seen, not just connected (fixed-IP only by default)
+python3 udmp.py known-clients  [--site <name-or-desc>] [--all]  # every client ever seen (fixed-IP only by default)
 
-# Protect API — needs UDMP_PROTECT_HOST/UDMP_PROTECT_API_KEY, no --site
-python3 udmp.py protect-status  # NVR/camera/chime status — no snapshots/recordings, status only
+# Protect API: needs UDMP_PROTECT_HOST/UDMP_PROTECT_API_KEY, no --site
+python3 udmp.py protect-status  # NVR/camera/chime status only, no snapshots or recordings
 ```
 
 If `--site` is omitted, the first site returned by the controller is used.
 
-## Documentation
+## Live dashboard
 
-A disaster-recovery-level writeup of the whole network (hardware, WAN,
-VLANs, switch ports, wireless, firewall, clients) can be generated from
-live controller data the same way — see the CLI commands above. That
-document necessarily contains real topology detail, so it's kept in a
-separate private repo rather than here.
-
-**`docs/dashboard-live.html`** + **`docs/dashboard_server.py`** is a
-local-only live dashboard that queries the controller fresh on every load.
-It imports `udmp.py`, so it needs the same dependencies and `.env`/env vars
-as the CLI — see Setup above if you haven't installed `requirements.txt`
-into a venv yet:
+`docs/dashboard_server.py` serves `docs/dashboard-live.html`, a local
+dashboard that queries the controller fresh on every load. It needs the same
+dependencies and `.env` as the CLI.
 
 ```bash
 .venv/bin/python3 docs/dashboard_server.py
 # open http://127.0.0.1:8765
 ```
 
-Binds to `127.0.0.1` by default (this machine only). Set
-`UDMP_DASHBOARD_HOST=0.0.0.0` to make it reachable from elsewhere on your
-LAN — it has no authentication of its own, so don't expose it beyond a
-trusted network (it does validate the `Host` header to block DNS-rebinding
-attacks, but that's not the same thing as auth).
+It binds to `127.0.0.1` by default (this machine only). Set
+`UDMP_DASHBOARD_HOST=0.0.0.0` to reach it from your LAN.
 
-**Static snapshots** are generated on demand, not committed to the repo —
-click **Save snapshot** in the live dashboard's header. It exports
-whatever's currently rendered (same styling, same data, search/filters
-still work) as one self-contained HTML file with no server dependency,
-safe to share, store, or back up as-is. There's no separate generation
-script to keep in sync; the live dashboard *is* the source, and a snapshot
-is just "what it showed, frozen," downloaded straight from the browser.
+> **No authentication.** The dashboard has none of its own. The server checks
+> the `Host` header to block DNS-rebinding attacks, but that isn't auth. Don't
+> expose it beyond a trusted network.
+
+**Snapshots.** Click **Save snapshot** in the dashboard header to download
+what's currently rendered as one self-contained HTML file, with the same
+styling and data and working search and filters. It needs no server, so it's
+safe to share or back up. Snapshots aren't committed, and there's no
+generation script to keep in sync: the live dashboard is the source.
+
+**Network documentation.** A disaster-recovery writeup of the whole network
+can be generated from live controller data using the commands above. It
+contains real topology detail, so it lives in a separate private repo.
 
 ## Docker
 
-The live dashboard can run as a container instead of a local venv. It
-writes nothing to disk — no volumes needed, just env vars for credentials.
+The dashboard can run as a container. It writes nothing to disk, so it needs
+no volumes, only env vars for credentials.
 
 ```bash
 docker build -t udmp-monitor .
@@ -160,24 +181,19 @@ Or with the included `docker-compose.yml`:
 ```bash
 docker compose up -d --remove-orphans
 docker compose down
-docker system prune -af --volumes
 ```
 
-It uses `network_mode: host` rather than a mapped port — the container
-shares the host's network stack directly, so the printed "open from
-another device" IP is your host's real LAN IP (host networking gives the
-same UDP-connect trick a real interface to detect, instead of a bridge
-network's internal IP). The tradeoff is that host networking has no
-network-namespace isolation from the host at all, which matters more than
-usual here since the dashboard has no auth of its own — only use it on a
-trusted host. If you'd rather keep bridge-mode isolation and a mapped
-port, use `docker run -p 8765:8765` as shown above instead.
-
-Runs as a non-root user (UID/GID 101 by default) — override at build time
-with `--build-arg UID=1000 --build-arg GID=1000` (or the equivalent
-`build.args` in Compose), or at runtime with `docker run -u 1000:1000`.
-`UDMP_DASHBOARD_HOST=0.0.0.0` is already set inside the image (required
-for Docker's port mapping to reach it at all in bridge mode).
+- **Host networking.** The Compose file uses `network_mode: host` instead of
+  a mapped port, so the "open from another device" address printed at
+  startup is your host's real LAN IP rather than a bridge-network IP. The
+  trade-off is no network-namespace isolation from the host, which matters
+  more because the dashboard has no auth. Use it only on a trusted host, or
+  stay in bridge mode with `docker run -p 8765:8765` as above.
+- **Non-root.** The container runs as UID/GID 101. Override at build time with
+  `--build-arg UID=1000 --build-arg GID=1000` (or `build.args` in Compose),
+  or at runtime with `docker run -u 1000:1000`.
+- **Bind address.** `UDMP_DASHBOARD_HOST=0.0.0.0` is already set in the image,
+  which Docker's port mapping needs in bridge mode.
 
 ## Development
 
