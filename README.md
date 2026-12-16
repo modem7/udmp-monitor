@@ -31,6 +31,7 @@ details.*
 - [Commands](#commands)
 - [Live dashboard](#live-dashboard)
 - [Docker](#docker)
+- [Use as a library](#use-as-a-library)
 - [Development](#development)
 
 ## How it works
@@ -194,6 +195,23 @@ docker compose down
   or at runtime with `docker run -u 1000:1000`.
 - **Bind address.** `UDMP_DASHBOARD_HOST=0.0.0.0` is already set in the image,
   which Docker's port mapping needs in bridge mode.
+
+## Use as a library
+
+Another Python project (3.12 or later) can install `udmp.py` from git and
+import it. Pin a commit:
+
+```bash
+pip install "udmp-monitor @ git+https://github.com/modem7/udmp-monitor@<commit>"
+```
+
+- Set the `UDMP_*` environment variables yourself. The import-time `.env`
+  lookup searches from where `udmp.py` is installed, not your project.
+- Missing settings and unknown sites raise `udmp.ConfigError`, a
+  `SystemExit` subclass, so catch it by name. HTTP and connection errors are
+  ordinary `requests` exceptions.
+- Importing `udmp` silences urllib3's `InsecureRequestWarning` for the whole
+  process.
 
 ## Development
 

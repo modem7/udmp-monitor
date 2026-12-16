@@ -809,6 +809,11 @@ def test_missing_config_raises_config_error(monkeypatch):
         udmp.require_api_config()
 
 
+def test_get_port_forwards_returns_data_rows():
+    session = fake_session({"/s/default/rest/portforward": {"data": [{"name": "web"}]}})
+    assert udmp.get_port_forwards(session, "default") == [{"name": "web"}]
+
+
 def test_summarize_port_forwards_keeps_only_listed_fields():
     rows = [
         {
