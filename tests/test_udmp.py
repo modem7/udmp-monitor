@@ -800,3 +800,34 @@ def test_cmd_protect_status_prints_json(capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["application_version"] == "7.1.87"
     assert out["cameras"][0]["name"] == "Doorbell"
+
+
+def test_missing_config_raises_config_error(monkeypatch):
+    for name in ("UDMP_HOST", "UDMP_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    with pytest.raises(udmp.ConfigError):
+        udmp.require_api_config()
+
+
+def test_summarize_port_forwards_keeps_only_listed_fields():
+    rows = [
+        {
+            "name": "web",
+            "enabled": True,
+            "proto": "tcp",
+            "dst_port": "443",
+            "fwd": "192.168.1.5",
+            "fwd_port": "444",
+            "_id": "x",
+        }
+    ]
+    assert udmp.summarize_port_forwards(rows) == [
+        {
+            "name": "web",
+            "enabled": True,
+            "proto": "tcp",
+            "dst_port": "443",
+            "fwd": "192.168.1.5",
+            "fwd_port": "444",
+        }
+    ]

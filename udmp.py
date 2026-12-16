@@ -11,6 +11,12 @@ from dotenv import load_dotenv
 load_dotenv()
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
+
+class ConfigError(SystemExit):
+    """Bad or missing settings. A SystemExit, so the CLI just exits; callers
+    that import this module can catch it by name."""
+
+
 # Commands routed through the legacy session API (UDMP_UI_USERNAME/PASSWORD)
 # rather than the Integration API (UDMP_API_KEY).
 LEGACY_API_COMMANDS = {"wlans", "firewall", "networks", "ports", "known-clients"}
@@ -83,12 +89,12 @@ def base_url():
 
 def require_api_config():
     if not get_host() or not get_api_key():
-        sys.exit("UDMP_HOST and UDMP_API_KEY must be set (env vars or .env file)")
+        raise ConfigError("UDMP_HOST and UDMP_API_KEY must be set (env vars or .env file)")
 
 
 def require_ui_config():
     if not get_host() or not get_ui_username() or not get_ui_password():
-        sys.exit(
+        raise ConfigError(
             "UDMP_HOST, UDMP_UI_USERNAME, and UDMP_UI_PASSWORD must be set "
             "(env vars or .env file) for this command"
         )
@@ -96,7 +102,7 @@ def require_ui_config():
 
 def require_protect_config():
     if not get_protect_host() or not get_protect_api_key():
-        sys.exit(
+        raise ConfigError(
             "UDMP_PROTECT_HOST and UDMP_PROTECT_API_KEY must be set "
             "(env vars or .env file) for this command"
         )
@@ -246,12 +252,12 @@ def get_legacy_sites(session):
 def resolve_legacy_site_name(session, site_arg):
     sites = get_legacy_sites(session)
     if not sites:
-        sys.exit("No sites returned by controller")
+        raise ConfigError("No sites returned by controller")
     if site_arg:
         for s in sites:
             if site_arg in (s.get("name"), s.get("desc")):
                 return s["name"]
-        sys.exit(f"Site '{site_arg}' not found")
+        raise ConfigError(f"Site '{site_arg}' not found")
     return sites[0]["name"]
 
 
@@ -353,6 +359,19 @@ def summarize_known_clients(clients, networks, fixed_ip_only=True):
         )
     rows.sort(key=lambda r: r.get("ip") or "")
     return rows
+
+
+PORT_FORWARD_FIELDS = ["name", "enabled", "proto", "dst_port", "fwd", "fwd_port"]
+
+
+def get_port_forwards(session, site_name):
+    r = session.get(f"{legacy_base_url()}/s/{site_name}/rest/portforward", timeout=10)
+    r.raise_for_status()
+    return r.json().get("data", [])
+
+
+def summarize_port_forwards(rows):
+    return [{f: row.get(f) for f in PORT_FORWARD_FIELDS} for row in rows]
 
 
 def summarize_protect_ai_ports(clients):
@@ -495,12 +514,12 @@ def get_sites(session):
 def resolve_site_id(session, site_arg):
     sites = get_sites(session)
     if not sites:
-        sys.exit("No sites returned by controller")
+        raise ConfigError("No sites returned by controller")
     if site_arg:
         for s in sites:
             if site_arg in (s.get("id"), s.get("name")):
                 return s["id"]
-        sys.exit(f"Site '{site_arg}' not found")
+        raise ConfigError(f"Site '{site_arg}' not found")
     return sites[0]["id"]
 
 
