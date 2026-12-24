@@ -75,8 +75,19 @@ def test_fetch_known_clients_include_all():
 - [ ] **Step 1: Write the failing tests** (reuse `fake_session` from `tests/test_udmp.py`; add an `anyio_backend` fixture returning `"asyncio"`, and an env fixture like the one there)
 
 ```python
-TOOLS = {"sites", "devices", "clients", "radios", "wlans", "firewall",
-         "networks", "ports", "known_clients", "protect_status"}
+TOOLS = {
+    "sites",
+    "devices",
+    "clients",
+    "radios",
+    "wlans",
+    "firewall",
+    "networks",
+    "ports",
+    "known_clients",
+    "protect_status",
+}
+
 
 @pytest.mark.anyio
 async def test_tools_are_listed_and_read_only():
@@ -84,6 +95,7 @@ async def test_tools_are_listed_and_read_only():
         tools = (await client.list_tools()).tools
     assert {t.name for t in tools} == TOOLS
     assert all(t.annotations.read_only_hint for t in tools)
+
 
 @pytest.mark.anyio
 async def test_networks_omits_wan_username(monkeypatch):
