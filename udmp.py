@@ -598,65 +598,99 @@ def emit(data):
     print(json.dumps(data, indent=2))
 
 
-def cmd_sites(args, session):
-    emit(get_sites(session))
+def fetch_sites(session):
+    return get_sites(session)
 
 
-def cmd_devices(args, session):
-    site_id = resolve_site_id(session, args.site)
-    emit(get_devices(session, site_id))
+def fetch_devices(session, site=None):
+    return get_devices(session, resolve_site_id(session, site))
 
 
-def cmd_clients(args, session):
-    site_id = resolve_site_id(session, args.site)
-    emit(get_clients(session, site_id))
+def fetch_clients(session, site=None):
+    return get_clients(session, resolve_site_id(session, site))
 
 
-def cmd_radios(args, session):
-    site_id = resolve_site_id(session, args.site)
-    radios = get_ap_radios(session, site_id)
-    emit({"radios": radios, "warnings": find_radio_overlaps(radios)})
+def fetch_radios(session, site=None):
+    radios = get_ap_radios(session, resolve_site_id(session, site))
+    return {"radios": radios, "warnings": find_radio_overlaps(radios)}
 
 
-def cmd_wlans(args, session):
-    site_name = resolve_legacy_site_name(session, args.site)
+def fetch_wlans(session, site=None):
+    site_name = resolve_legacy_site_name(session, site)
     wlans = get_wlans(session, site_name)
-    networks = get_legacy_networks(session, site_name)
-    emit(summarize_wlans(wlans, networks))
+    return summarize_wlans(wlans, get_legacy_networks(session, site_name))
 
 
-def cmd_firewall(args, session):
-    site_name = resolve_legacy_site_name(session, args.site)
+def fetch_firewall(session, site=None):
+    site_name = resolve_legacy_site_name(session, site)
     policies = get_firewall_policies(session, site_name)
-    groups = get_firewall_groups(session, site_name)
-    emit(summarize_firewall_policies(policies, groups))
+    return summarize_firewall_policies(policies, get_firewall_groups(session, site_name))
 
 
-def cmd_networks(args, session):
-    site_name = resolve_legacy_site_name(session, args.site)
-    emit(summarize_networks(get_legacy_networks(session, site_name)))
+def fetch_networks(session, site=None):
+    site_name = resolve_legacy_site_name(session, site)
+    return summarize_networks(get_legacy_networks(session, site_name))
 
 
-def cmd_ports(args, session):
-    site_name = resolve_legacy_site_name(session, args.site)
-    legacy_devices = get_legacy_devices(session, site_name)
-    networks = get_legacy_networks(session, site_name)
-    emit(summarize_switch_ports(legacy_devices, networks))
+def fetch_ports(session, site=None):
+    site_name = resolve_legacy_site_name(session, site)
+    devices = get_legacy_devices(session, site_name)
+    return summarize_switch_ports(devices, get_legacy_networks(session, site_name))
 
 
-def cmd_known_clients(args, session):
-    site_name = resolve_legacy_site_name(session, args.site)
+def fetch_known_clients(session, site=None, include_all=False):
+    site_name = resolve_legacy_site_name(session, site)
     clients = get_known_clients(session, site_name)
     networks = get_legacy_networks(session, site_name)
-    emit(summarize_known_clients(clients, networks, fixed_ip_only=not args.all))
+    return summarize_known_clients(clients, networks, fixed_ip_only=not include_all)
 
 
-def cmd_protect_status(args, session):
+def fetch_protect_status(session):
     meta = get_protect_meta(session)
     nvr = get_protect_nvr(session)
     cameras = get_protect_cameras(session)
     chimes = get_protect_chimes(session)
-    emit(summarize_protect_status(meta, nvr, cameras, chimes))
+    return summarize_protect_status(meta, nvr, cameras, chimes)
+
+
+def cmd_sites(args, session):
+    emit(fetch_sites(session))
+
+
+def cmd_devices(args, session):
+    emit(fetch_devices(session, args.site))
+
+
+def cmd_clients(args, session):
+    emit(fetch_clients(session, args.site))
+
+
+def cmd_radios(args, session):
+    emit(fetch_radios(session, args.site))
+
+
+def cmd_wlans(args, session):
+    emit(fetch_wlans(session, args.site))
+
+
+def cmd_firewall(args, session):
+    emit(fetch_firewall(session, args.site))
+
+
+def cmd_networks(args, session):
+    emit(fetch_networks(session, args.site))
+
+
+def cmd_ports(args, session):
+    emit(fetch_ports(session, args.site))
+
+
+def cmd_known_clients(args, session):
+    emit(fetch_known_clients(session, args.site, include_all=args.all))
+
+
+def cmd_protect_status(args, session):
+    emit(fetch_protect_status(session))
 
 
 def build_parser():

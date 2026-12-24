@@ -836,3 +836,13 @@ def test_summarize_port_forwards_keeps_only_listed_fields():
             "fwd_port": "444",
         }
     ]
+
+
+def test_fetch_known_clients_include_all():
+    routes = {
+        "/self/sites": {"data": [{"name": "default", "desc": "Home"}]},
+        "/s/default/rest/user": {"data": [{"name": "Phone", "mac": "bb"}]},
+        "/s/default/rest/networkconf": {"data": []},
+    }
+    assert udmp.fetch_known_clients(fake_session(routes)) == []
+    assert udmp.fetch_known_clients(fake_session(routes), include_all=True)[0]["name"] == "Phone"
