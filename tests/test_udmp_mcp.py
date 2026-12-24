@@ -1,6 +1,10 @@
 import json
+import time
+from unittest.mock import MagicMock
 
+import anyio
 import pytest
+import requests
 from mcp import Client
 from test_udmp import fake_session
 
@@ -57,6 +61,7 @@ def console(monkeypatch):
         "UDMP_PROTECT_API_KEY": "protect-key",
     }.items():
         monkeypatch.setenv(var, value)
+    monkeypatch.setattr(udmp_mcp, "_legacy_session", None, raising=False)
     for maker in ("make_session", "make_legacy_session", "make_protect_session"):
         monkeypatch.setattr(udmp, maker, lambda: fake_session(ROUTES))
 
@@ -104,3 +109,89 @@ async def test_networks_omits_wan_username():
 async def test_wlans_leaves_out_the_passphrase():
     result = await call("wlans")
     assert "wifi-secret" not in result.model_dump_json()
+
+
+def http_error(status):
+    response = requests.Response()
+    response.status_code = status
+    return requests.HTTPError(f"{status} Client Error", response=response)
+
+
+def failing_session(error):
+    session = MagicMock()
+    session.get.side_effect = error
+    return session
+
+
+def count_logins(monkeypatch, make):
+    logins = []
+
+    def login():
+        logins.append(1)
+        return make()
+
+    monkeypatch.setattr(udmp, "make_legacy_session", login)
+    return logins
+
+
+def error_text(result):
+    assert result.is_error
+    return result.content[0].text
+
+
+@pytest.mark.anyio
+async def test_missing_ui_config_is_tool_error(monkeypatch):
+    monkeypatch.delenv("UDMP_UI_USERNAME")
+    monkeypatch.delenv("UDMP_UI_PASSWORD")
+    async with Client(udmp_mcp.mcp) as client:
+        assert "UDMP_UI_USERNAME" in error_text(await client.call_tool("wlans", {}))
+        assert payload(await client.call_tool("sites", {}))[0]["name"] == "Home"
+
+
+@pytest.mark.anyio
+async def test_unknown_site_is_tool_error():
+    assert "Site 'nope' not found" in error_text(await call("devices", site="nope"))
+
+
+@pytest.mark.anyio
+async def test_timeout_is_tool_error(monkeypatch):
+    session = failing_session(requests.Timeout("timed out"))
+    monkeypatch.setattr(udmp, "make_session", lambda: session)
+    assert "timed out" in error_text(await call("sites"))
+
+
+@pytest.mark.anyio
+async def test_bad_password_logs_in_once(monkeypatch):
+    def refuse():
+        raise http_error(401)
+
+    logins = count_logins(monkeypatch, refuse)
+    text = error_text(await call("wlans"))
+    assert "401" in text
+    assert "ui-secret" not in text
+    assert len(logins) == 1
+
+
+@pytest.mark.anyio
+async def test_legacy_login_is_reused(monkeypatch):
+    def slow_session():
+        time.sleep(0.05)
+        return fake_session(ROUTES)
+
+    logins = count_logins(monkeypatch, slow_session)
+    async with Client(udmp_mcp.mcp) as client:
+        async with anyio.create_task_group() as group:
+            group.start_soon(client.call_tool, "wlans", {})
+            group.start_soon(client.call_tool, "ports", {})
+    assert len(logins) == 1
+
+
+@pytest.mark.anyio
+async def test_expired_session_logs_in_again(monkeypatch):
+    sessions = [fake_session(ROUTES), fake_session(ROUTES)]
+    first = sessions[0]
+    logins = count_logins(monkeypatch, lambda: sessions.pop(0))
+    payload(await call("wlans"))
+    first.get.side_effect = http_error(401)
+    assert payload(await call("wlans"))[0]["name"] == "Wifi"
+    assert len(logins) == 2
