@@ -5,13 +5,15 @@
 [![Built with Claude](https://img.shields.io/badge/Built%20with-Claude-D97757?logo=claude&logoColor=fff)](https://claude.com/claude-code)
 
 Read-only monitoring for a UniFi Dream Machine Pro (and an optional UniFi
-Protect NVR). It has two parts:
+Protect NVR). It has three parts:
 
 - **`udmp.py`**, a JSON-only CLI that Claude runs to answer questions about
   your network: sites, devices, clients, radios, WLANs, firewall policies,
   VLANs, switch ports and camera/NVR status.
 - **A live dashboard** (`docs/`) that a human opens in a browser, also
   available as a Docker image.
+- **An MCP server** (`udmp_mcp.py`) that gives any MCP client the same data
+  as read-only tools.
 
 > **Vibe-coded.** This was built almost entirely by prompting Claude. It
 > hasn't been hand-reviewed line by line. It works for my setup; read the
@@ -29,6 +31,7 @@ details.*
 - [Setup](#setup)
 - [Configuration](#configuration)
 - [Commands](#commands)
+- [MCP server](#mcp-server)
 - [Live dashboard](#live-dashboard)
 - [Docker](#docker)
 - [Use as a library](#use-as-a-library)
@@ -36,13 +39,14 @@ details.*
 
 ## How it works
 
-![Architecture: Claude or a browser calls udmp.py and the dashboard server, which query three UniFi APIs on the console](docs/images/architecture.svg)
+![Architecture: Claude, an MCP client or a browser calls udmp.py, the MCP server and the dashboard server, which query three UniFi APIs on the console](docs/images/architecture.svg)
 
 The CLI is not meant for humans to run interactively. Claude invokes
 `python3 udmp.py <command>` and parses the JSON on stdout, so output is
 machine-readable rather than formatted tables. See [`CLAUDE.md`](CLAUDE.md)
 for the operating rules. The dashboard imports `udmp.py` and calls the same
-functions, so both share one set of dependencies and credentials.
+functions, so both share one set of dependencies and credentials. The
+[MCP server](#mcp-server) does the same for MCP clients.
 
 Three separate APIs are used, each with its own credentials:
 
@@ -138,6 +142,30 @@ python3 udmp.py protect-status  # NVR/camera/chime status only, no snapshots or 
 ```
 
 If `--site` is omitted, the first site returned by the controller is used.
+
+## MCP server
+
+`udmp_mcp.py` is a local [MCP](https://modelcontextprotocol.io) server over
+stdio, with one read-only tool per command: `sites`, `devices`, `clients`,
+`radios`, `wlans`, `firewall`, `networks`, `ports`, `known_clients` and
+`protect_status`. It needs the same [credentials](#setup) as the CLI; a tool
+whose credentials are missing says which variables to set.
+
+Install it from your clone, then register it with your client. For Claude Code:
+
+```bash
+.venv/bin/pip install -e ".[mcp]"
+claude mcp add --transport stdio udmp -- /path/to/udmp-monitor/.venv/bin/udmp-mcp
+```
+
+On Windows the command is `.venv\Scripts\udmp-mcp.exe`. Keep the `-e`: it lets
+the server find the `.env` in your clone.
+
+> **Your network details leave your machine.** Tool results, including client
+> names, IP and MAC addresses, go to whichever model your client uses.
+
+`networks` leaves out the WAN username. There is no network (HTTP) transport,
+and the Docker image does not include the server.
 
 ## Live dashboard
 

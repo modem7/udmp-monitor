@@ -43,6 +43,9 @@ machine parsing over human-readable table formatting. Don't add
 `--pretty`/table-output modes or other human-CLI ergonomics unless the
 user explicitly asks for them — they're not the target user.
 
+`udmp_mcp.py` serves the same commands as MCP tools. A new command needs a
+`fetch_*` function in `udmp.py`, which the CLI prints, and a tool there.
+
 ## Ground rules, non-negotiable
 
 - **Never read, log, or print the API key.** `udmp.py` reads
@@ -118,6 +121,8 @@ user explicitly asks for them — they're not the target user.
   - `port_overrides` (per-port name/native-VLAN/PoE intent) only exists on
     `stat/device` (legacy), not the Integration API's device detail —
     that endpoint only has live port state/speed, not configured intent.
+- **Integration API lists are paged** (25 rows by default, seen on a real
+  controller). Fetch a list with `_get_all_pages()`, never a single `get`.
 - **`firewall-policies` has a real duplication quirk, not a bug in this
   code**: a rule targeting "any network" on one side gets stored as one
   policy document per concrete zone pair — the same index/name/action

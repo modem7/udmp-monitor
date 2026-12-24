@@ -10,7 +10,13 @@ requires-python = ">=3.12"
 dependencies = ["requests", "python-dotenv"]
 
 [tool.setuptools]
-py-modules = ["udmp"]
+py-modules = ["udmp", "udmp_mcp"]
+
+[project.optional-dependencies]
+mcp = ["mcp>=2,<3"]
+
+[project.scripts]
+udmp-mcp = "udmp_mcp:main"
 
 [tool.ruff]
 line-length = 100
