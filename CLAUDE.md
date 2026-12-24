@@ -43,6 +43,9 @@ machine parsing over human-readable table formatting. Don't add
 `--pretty`/table-output modes or other human-CLI ergonomics unless the
 user explicitly asks for them — they're not the target user.
 
+`udmp_mcp.py` serves the same commands as MCP tools. A new command needs a
+`fetch_*` function in `udmp.py`, which the CLI prints, and a tool there.
+
 ## Ground rules, non-negotiable
 
 - **Never read, log, or print the API key.** `udmp.py` reads
