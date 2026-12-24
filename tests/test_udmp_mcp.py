@@ -195,3 +195,41 @@ async def test_expired_session_logs_in_again(monkeypatch):
     first.get.side_effect = http_error(401)
     assert payload(await call("wlans"))[0]["name"] == "Wifi"
     assert len(logins) == 2
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("tool", ["sites", "protect_status"])
+async def test_malformed_key_is_not_quoted(monkeypatch, caplog, tool):
+    error = requests.exceptions.InvalidHeader("Invalid header value: 'dummy-key\\nrest'")
+    session = failing_session(error)
+    monkeypatch.setattr(udmp, "make_session", lambda: session)
+    monkeypatch.setattr(udmp, "make_protect_session", lambda: session)
+    text = error_text(await call(tool))
+    assert "API key" in text
+    assert "dummy-key" not in text
+    assert "dummy-key" not in caplog.text
+
+
+@pytest.mark.anyio
+async def test_waiting_calls_share_a_failed_login(monkeypatch):
+    def refuse():
+        time.sleep(0.2)
+        raise http_error(401)
+
+    logins = count_logins(monkeypatch, refuse)
+    results = []
+
+    async with Client(udmp_mcp.mcp) as client:
+
+        async def run(tool):
+            results.append(await client.call_tool(tool, {}))
+
+        async with anyio.create_task_group() as group:
+            for tool in ("wlans", "ports", "firewall"):
+                group.start_soon(run, tool)
+        assert all("401" in error_text(r) for r in results)
+        assert len(logins) == 1
+
+        # A call made after the failure tries again.
+        await client.call_tool("wlans", {})
+        assert len(logins) == 2

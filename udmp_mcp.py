@@ -17,6 +17,8 @@ Row = dict[str, Any]
 mcp = MCPServer("udmp-monitor")
 
 _legacy_session = None
+_login_failures = 0
+_login_error = None
 _legacy_lock = threading.Lock()
 
 
@@ -27,6 +29,9 @@ def read_only(func):
     def wrapper(*args, **kwargs):
         try:
             return func(*args, **kwargs)
+        # InvalidHeader quotes the header value, which is the API key.
+        except requests.exceptions.InvalidHeader:
+            raise ToolError("An API key is malformed: check the UDMP_*_API_KEY values") from None
         # ConfigError is a SystemExit: uncaught, it would stop the server.
         except (udmp.ConfigError, requests.RequestException) as e:
             raise ToolError(str(e)) from e
@@ -41,8 +46,9 @@ def _integration(fetch, *args):
 
 def _call_legacy(fetch, *args):
     """Run fetch with one shared login, to stay under the console's login rate limit."""
-    global _legacy_session
+    global _legacy_session, _login_failures, _login_error
     udmp.require_ui_config()
+    failures_on_arrival = _login_failures
     with _legacy_lock:
         if _legacy_session is not None:
             try:
@@ -51,7 +57,15 @@ def _call_legacy(fetch, *args):
                 if e.response is None or e.response.status_code != 401:
                     raise
                 _legacy_session = None
-        _legacy_session = udmp.make_legacy_session()
+        # A login that failed while this call waited is its answer too.
+        if _login_failures != failures_on_arrival:
+            raise _login_error
+        try:
+            _legacy_session = udmp.make_legacy_session()
+        except requests.RequestException as e:
+            _login_failures += 1
+            _login_error = e
+            raise
         return fetch(_legacy_session, *args)
 
 
