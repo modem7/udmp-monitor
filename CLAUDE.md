@@ -121,6 +121,8 @@ user explicitly asks for them — they're not the target user.
   - `port_overrides` (per-port name/native-VLAN/PoE intent) only exists on
     `stat/device` (legacy), not the Integration API's device detail —
     that endpoint only has live port state/speed, not configured intent.
+- **Integration API lists are paged** (25 rows by default, seen on a real
+  controller). Fetch a list with `_get_all_pages()`, never a single `get`.
 - **`firewall-policies` has a real duplication quirk, not a bug in this
   code**: a rule targeting "any network" on one side gets stored as one
   policy document per concrete zone pair — the same index/name/action

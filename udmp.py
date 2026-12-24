@@ -505,10 +505,23 @@ def summarize_firewall_policies(policies, groups):
     return result
 
 
+def _get_all_pages(session, url):
+    """Integration API lists are paged (25 rows by default): read every page."""
+    rows = []
+    next_url = url
+    while True:
+        r = session.get(next_url, timeout=10)
+        r.raise_for_status()
+        page = r.json()
+        data = page.get("data", [])
+        rows += data
+        if not data or len(rows) >= page.get("totalCount", 0):
+            return rows
+        next_url = f"{url}?offset={len(rows)}&limit={page['limit']}"
+
+
 def get_sites(session):
-    r = session.get(f"{base_url()}/sites", timeout=10)
-    r.raise_for_status()
-    return r.json().get("data", [])
+    return _get_all_pages(session, f"{base_url()}/sites")
 
 
 def resolve_site_id(session, site_arg):
@@ -524,15 +537,11 @@ def resolve_site_id(session, site_arg):
 
 
 def get_devices(session, site_id):
-    r = session.get(f"{base_url()}/sites/{site_id}/devices", timeout=10)
-    r.raise_for_status()
-    return r.json().get("data", [])
+    return _get_all_pages(session, f"{base_url()}/sites/{site_id}/devices")
 
 
 def get_clients(session, site_id):
-    r = session.get(f"{base_url()}/sites/{site_id}/clients", timeout=10)
-    r.raise_for_status()
-    return r.json().get("data", [])
+    return _get_all_pages(session, f"{base_url()}/sites/{site_id}/clients")
 
 
 def get_device_detail(session, site_id, device_id):

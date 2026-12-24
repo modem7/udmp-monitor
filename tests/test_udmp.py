@@ -846,3 +846,31 @@ def test_fetch_known_clients_include_all():
     }
     assert udmp.fetch_known_clients(fake_session(routes)) == []
     assert udmp.fetch_known_clients(fake_session(routes), include_all=True)[0]["name"] == "Phone"
+
+
+@pytest.mark.parametrize(
+    ("path", "fetch"),
+    [
+        ("/integration/v1/sites", udmp.get_sites),
+        ("/sites/s1/devices", lambda s: udmp.get_devices(s, "s1")),
+        ("/sites/s1/clients", lambda s: udmp.get_clients(s, "s1")),
+    ],
+)
+def test_lists_read_every_page(path, fetch):
+    session = fake_session(
+        {
+            path: {"data": [{"n": 1}, {"n": 2}], "limit": 2, "totalCount": 3},
+            f"{path}?offset=2&limit=2": {"data": [{"n": 3}], "limit": 2, "totalCount": 3},
+        }
+    )
+    assert fetch(session) == [{"n": 1}, {"n": 2}, {"n": 3}]
+
+
+def test_paging_stops_on_an_empty_page():
+    session = fake_session(
+        {
+            "/sites/s1/clients": {"data": [{"n": 1}], "limit": 1, "totalCount": 5},
+            "/clients?offset=1&limit=1": {"data": [], "limit": 1, "totalCount": 5},
+        }
+    )
+    assert udmp.get_clients(session, "s1") == [{"n": 1}]
