@@ -16,7 +16,8 @@
 - stdio transport only. No Docker change, no new UniFi endpoints.
 - `requirements.txt` and the base install stay as they are.
 - No password or API key in a tool result or a log.
-- CLI output and the dashboard do not change.
+- CLI output and the dashboard do not change, apart from the paging fix added
+  after the real-console run (lists were cut off at 25 rows).
 - `ruff check .`, `ruff format --check .` and `pytest -v` pass after every task.
 - No AI attribution in commits or the PR.
 

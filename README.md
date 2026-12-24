@@ -39,13 +39,14 @@ details.*
 
 ## How it works
 
-![Architecture: Claude or a browser calls udmp.py and the dashboard server, which query three UniFi APIs on the console](docs/images/architecture.svg)
+![Architecture: Claude, an MCP client or a browser calls udmp.py, the MCP server and the dashboard server, which query three UniFi APIs on the console](docs/images/architecture.svg)
 
 The CLI is not meant for humans to run interactively. Claude invokes
 `python3 udmp.py <command>` and parses the JSON on stdout, so output is
 machine-readable rather than formatted tables. See [`CLAUDE.md`](CLAUDE.md)
 for the operating rules. The dashboard imports `udmp.py` and calls the same
-functions, so both share one set of dependencies and credentials.
+functions, so both share one set of dependencies and credentials. The
+[MCP server](#mcp-server) does the same for MCP clients.
 
 Three separate APIs are used, each with its own credentials:
 

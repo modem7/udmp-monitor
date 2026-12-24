@@ -31,7 +31,10 @@ project that is easy to audit.
   takes `include_all` (the CLI's `--all`).
 - Each command's data gathering in `udmp.py` moves into a function that returns
   the result. The CLI prints it and the MCP tool returns it, so the two cannot
-  drift. CLI output and the dashboard do not change.
+  drift. This change leaves CLI output and the dashboard as they were.
+- One intended change, found on a real controller: the `sites`, `devices` and
+  `clients` lists read every page, not the first 25 rows. This affects the CLI
+  and dashboard too.
 - `networks` leaves out `wan_username` in MCP results only.
 - Missing settings, unknown sites, HTTP errors and connection errors become tool
   errors. `ConfigError` is a `SystemExit`, so it is caught by name and never
@@ -39,7 +42,7 @@ project that is easy to audit.
   are missing.
 - The legacy login is reused between calls, to avoid the console's login rate
   limit, and repeated once if the session has expired.
-- Install: an optional extra, `pip install ".[mcp]"`, with a `udmp-mcp` command.
+- Install: an optional extra, `pip install -e ".[mcp]"` (editable, so `.env` is found), with a `udmp-mcp` command.
   The base install and `requirements.txt` stay as they are;
   `requirements-dev.txt` gains `mcp` for tests.
 
