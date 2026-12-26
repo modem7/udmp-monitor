@@ -249,3 +249,7 @@ pip install "udmp-monitor @ git+https://github.com/modem7/udmp-monitor@<commit>"
 .venv/bin/ruff format --check .
 .venv/bin/pytest
 ```
+
+## Licence
+
+[AGPL-3.0-or-later](LICENSE), with attribution terms in [NOTICE](NOTICE). Versions released before the change remain available under MIT.
