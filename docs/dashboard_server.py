@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 Alex Lane (modem7)
 """Local-only live dashboard for the UDMP network documentation.
 
 Binds to 127.0.0.1 by default (VM-local only, no auth) — set
